@@ -45,10 +45,12 @@ valenceMediaArtista(Artista, Media):-
      (track(Id, _, ListaArtistas, _, _, _), member(Artista, ListaArtistas),
      caracteristicas_audio(Id, _, _, _, V, _, _)),
      ConjValence),
+    %NumFaixas > 0, garante que falha se o Artista não existir
     length(ConjValence, NumFaixas), NumFaixas > 0, sum_list(ConjValence, SumValence),
     MediaBruta is SumValence / NumFaixas, arredonda(MediaBruta, Media).
 
 faixasDancaveisEnergeticasArtista(Artista, Faixas, Valor):-
+    %once, permite verificar primeiro se Artista existe e faz com que o predicado falhe caso o contrario
     once((track(_, _, ListaArtistas, _, _, _), member(Artista, ListaArtistas))),
     findall(Faixa,
         (track(Id, Faixa, Artistas, _, _, _), member(Artista, Artistas),
@@ -70,13 +72,28 @@ primeirosN(N, Lista, Res) :-
     append(Res, _, Lista).
 
 artistasMaisPopulares(MinFaixas, N, ListaTop):-
+    %para criar uma lista com todos os artistas possiveis
     findall(Artista,
      (track(_, _, ListaArtistas, _, _, _), member(Artista, ListaArtistas)),  
      ConjArtistas), 
     sort(ConjArtistas, ArtistasOrg), 
+    %filtrar quantos destes teem +faixas que o MinFaixas
     findall(Media-Artista,
      (member(Artista, ArtistasOrg), mediapop(Artista, NumFaixas, Media),
      NumFaixas >= MinFaixas),
      ArtistasAptos),
+    %o sort desta forma, organiza por Decrescente
     sort(0, @>=, ArtistasAptos, ArtistasDecresc),
     primeirosN(N, ArtistasDecresc, ListaTop).
+
+%apartir daqui é codigo do jogo Seguru:
+obtemCelula((L, C), Puzzle, Celula):-
+   %vai comparar cada celula de cada região á (L, C) dada
+    member(Regiao, Puzzle),
+    member(Celula, Regiao),
+    Celula = (L, C, _).
+
+obtemRegiao((L, C), Puzzle, Regiao):-
+    member(Região, Puzzle),
+    member((L, C), Regiao).
+    
