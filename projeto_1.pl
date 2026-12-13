@@ -72,12 +72,11 @@ primeirosN(N, Lista, Res) :-
     append(Res, _, Lista).
 
 artistasMaisPopulares(MinFaixas, N, ListaTop):-
-    %para criar uma lista com todos os artistas possiveis
     findall(Artista,
      (track(_, _, ListaArtistas, _, _, _), member(Artista, ListaArtistas)),  
      ConjArtistas), 
     sort(ConjArtistas, ArtistasOrg), 
-    %filtrar quantos destes teem +faixas que o MinFaixas
+    %filtrar quais artistas teem +faixas que o MinFaixas
     findall(Media-Artista,
      (member(Artista, ArtistasOrg), mediapop(Artista, NumFaixas, Media),
      NumFaixas >= MinFaixas),
@@ -86,14 +85,109 @@ artistasMaisPopulares(MinFaixas, N, ListaTop):-
     sort(0, @>=, ArtistasAptos, ArtistasDecresc),
     primeirosN(N, ArtistasDecresc, ListaTop).
 
+%---------------------------------------------------------------------------------------
 %apartir daqui é codigo do jogo Seguru:
 obtemCelula((L, C), Puzzle, Celula):-
-   %vai comparar cada celula de cada região á (L, C) dada
+   %vai comparar cada celula de cada região á (L, C) dada.
     member(Regiao, Puzzle),
     member(Celula, Regiao),
     Celula = (L, C, _).
 
 obtemRegiao((L, C), Puzzle, Regiao):-
-    member(Região, Puzzle),
-    member((L, C), Regiao).
-    
+    member(Regiao, Puzzle),
+    member((L, C, _), Regiao).
+
+naoPode(_, (L, C), Puzzle) :-
+    obtemCelula((L, C), Puzzle, (_, _, N)),
+    nonvar(N).
+naoPode(Num, (L, C), Puzzle):- 
+    obtemRegiao((L, C), Puzzle, Regiao),
+    %O member com as duas primeiras variaveis "vazias" faz com que percorra todas as celulas
+    %da regiao, insere a variavel N na ultima variavel e compara com Num.
+    member((_, _, N), Regiao), N == Num.
+naoPode(Num, (L, C), Puzzle):-
+    %uso do predicado "vizinhas" do codigoAuxiliar.pl
+    vizinhas((L, C), Vizinhas),
+    member(Celula, Vizinhas),
+    obtemCelula(Celula, Puzzle, (_, _, N)),
+    N == Num.
+
+pode(Num, (L, C), Puzzle):- \+ naoPode(Num, (L, C), Puzzle).
+
+insereNumero(Num, Coord, Puzzle):-
+    obtemCelula(Coord, Puzzle, (_, _, N)),
+    % "A -> B ; c" representa "se a condição A existir, entao B, senão C".
+    (var(N) -> N = Num ; true).
+
+unicoCandidato((L, C), Puzzle):-
+    obtemRegiao((L, C), Puzzle, Regiao),
+    length(Regiao, K),
+    %[...] garante que a lista só tem um valor, 
+    %isto só acontece se só um Num poder ser inserido em (L, C) 
+    %(se houver mais que um Num q possa, o predicado falha).
+    findall(Num, (between(1, K, Num), pode(Num, (L, C), Puzzle)), [Unico]),
+    insereNumero(Unico, (L, C), Puzzle).
+
+regiaoQuaseCompleta(Regiao, Puzzle) :-
+    length(Regiao, K),
+    %esta linha encontra o unico Num que não está associado a uma celula e mete-o em Falta.
+    findall(Num, (between(1, K, Num), \+ (member((_, _, N), Regiao), N == Num)), [Falta]),
+    %esta encontra a unica celula da regiao ainda sem numero associado e mete-a em Coord.
+    findall((L, C), (member((L, C, N), Regiao), var(N)), [Coord]),
+    insereNumero(Falta, Coord, Puzzle).
+
+unicoSitioPossivel(Regiao, Num, Puzzle) :-
+    findall((L, C), (member((L, C, _), Regiao), pode(Num, (L, C), Puzzle)), [Coord]),
+    insereNumero(Num, Coord, Puzzle).
+
+%1auxiliar para o predicado resolve(Puzzle).
+aplicaUnicoCandidato([], _).
+aplicaUnicoCandidato([(L, C, _) | Resto], Puzzle) :-
+    ignore(unicoCandidato((L, C), Puzzle)),
+    aplicaUnicoCandidato(Resto, Puzzle).
+
+%2auxiliar para o predicado resolve(Puzzle).
+aplicaQuaseCompleta([], _).
+aplicaQuaseCompleta([Regiao| Resto], Puzzle) :-
+    ignore(regiaoQuaseCompleta(Regiao, Puzzle)),
+    aplicaQuaseCompleta(Resto, Puzzle).
+
+%3auxiliars para o predicado resolve(Puzzle).
+aplicaNumeros(0, _, _).
+aplicaNumeros(Num, Regiao, Puzzle) :-
+    Num > 0,
+    ignore(unicoSitioPossivel(Regiao, Num, Puzzle)),
+    Num1 is Num - 1,
+    aplicaNumeros(Num1, Regiao, Puzzle).
+aplicaUnicoSitio([], _).
+aplicaUnicoSitio([Regiao | Resto], Puzzle) :-
+    length(Regiao, K),
+    aplicaNumeros(K, Regiao, Puzzle),
+    aplicaUnicoSitio(Resto, Puzzle).
+
+%finalmente o predicado resolve(Puzzle).
+resolve(Puzzle) :-
+    numeroPorPreencher(Puzzle, Antes),
+    passagem(Puzzle),
+    numeroPorPreencher(Puzzle, Depois),
+    ( Antes == Depois -> true ; resolve(Puzzle) ).
+
+passagem(Puzzle) :-
+    append(Puzzle, Celulas),
+    aplicaUnicoCandidato(Celulas, Puzzle),
+    aplicaQuaseCompleta(Puzzle, Puzzle),
+    aplicaUnicoSitio(Puzzle, Puzzle).
+
+
+resolveTentativaErro(Puzzle) :-
+    resolve(Puzzle),
+    append(Puzzle, Celulas),
+    preenche(Celulas, Puzzle).
+
+%O between cria os Num possiveis, o pode filtra as inválidas e o insereNumero escreve o número. 
+%Se mais à frente uma célula ficar sem opções, o retrocesso volta aqui e tenta o número seguinte.
+preenche([], _).
+preenche([(L, C, N) | Resto], Puzzle) :-
+    ( nonvar(N) -> true ; obtemRegiao((L, C), Puzzle, Regiao), length(Regiao, K),
+     between(1, K, Num), pode(Num, (L, C), Puzzle), insereNumero(Num, (L, C), Puzzle)),
+    preenche(Resto, Puzzle).
